@@ -17,7 +17,6 @@ const app: Application = express();
 app.get("/", (req: Request, res: Response) => {
   res.send("Hello, World! RentNest");
 });
-
 app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -36,7 +35,7 @@ app.use("/api/properties", propertyRoutes);
 app.use("/api/rental-requests", rentalRequestRoutes);
 app.use("/api/payments", paymentRouter);
 app.use("/api/admin", adminRoutes);
-app.use("/api/reviews",reviewRoutes)
+app.use("/api/reviews", reviewRoutes);
 app.use(notFound);
 app.use(globalErrorHandler);
 export default app;

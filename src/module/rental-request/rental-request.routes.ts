@@ -8,6 +8,11 @@ const router = Router();
 // Create a rental request
 router.post("/", auth(Role.TENANT), RentalRequestController.createRequest);
 
+router.get(
+  "/my-requests",
+  auth(Role.TENANT),
+  RentalRequestController.getTenantRequests,
+);
 /**
  * Landlord
  */

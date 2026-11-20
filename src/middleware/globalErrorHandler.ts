@@ -1,6 +1,8 @@
 import { NextFunction, Request, Response } from "express";
 import httpStatus from "http-status";
+import { MulterError } from "multer";
 import { Prisma } from "../../generated/prisma/client";
+import AppError from "../utils/AppError";
 
 export const globalErrorHandler = (
   err: any,
@@ -15,7 +17,16 @@ export const globalErrorHandler = (
   let errorName = err.name || "Internal Server Error";
   // let errorDetails = err.stack
 
-  if (err instanceof Prisma.PrismaClientValidationError) {
+  if (err instanceof AppError) {
+    statusCode = err.statusCode;
+  } else if (err instanceof MulterError) {
+    statusCode = httpStatus.BAD_REQUEST;
+    if (err.code === "LIMIT_FILE_SIZE") {
+      errorMessage = "Each image must be 5MB or smaller";
+    } else if (err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE") {
+      errorMessage = 'Too many files, or files sent under a field other than "images" (max 10)';
+    }
+  } else if (err instanceof Prisma.PrismaClientValidationError) {
     statusCode = httpStatus.BAD_REQUEST;
     errorMessage = "You have provided incorrect field type or missing fields";
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
@@ -44,7 +55,7 @@ export const globalErrorHandler = (
     errorMessage = "Error occurred during query execution";
   }
 
-  res.status(httpStatus.INTERNAL_SERVER_ERROR).json({
+  res.status(statusCode || httpStatus.INTERNAL_SERVER_ERROR).json({
     success: false,
     statusCode: statusCode || httpStatus.INTERNAL_SERVER_ERROR,
     name: errorName,

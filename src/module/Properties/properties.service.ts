@@ -3,6 +3,8 @@ import { Prisma, PropertyStatus } from "../../../generated/prisma/client";
 
 import AppError from "../../utils/AppError";
 import { prisma } from "../../lib/prisma";
+import { deleteImages, uploadImageBuffer } from "../../lib/cloudinary";
+import { MAX_IMAGES_PER_PROPERTY } from "../../middleware/upload";
 
 import {
   CreatePropertyPayload,
@@ -20,9 +22,51 @@ const sortableFields = [
   "city",
 ] as const;
 
+const imagesOrderBy: Prisma.PropertyImageOrderByWithRelationInput[] = [
+  { isCover: "desc" },
+  { order: "asc" },
+];
+
+const uploadFilesToCloudinary = async (files: Express.Multer.File[]) => {
+  const results = await Promise.allSettled(
+    files.map((file) => uploadImageBuffer(file.buffer)),
+  );
+
+  const uploaded = results.flatMap((r) =>
+    r.status === "fulfilled" ? [r.value] : [],
+  );
+
+  if (uploaded.length !== files.length) {
+    // Roll back the partial upload so we don't leave orphans in Cloudinary.
+    await deleteImages(uploaded.map((u) => u.public_id));
+    throw new AppError(
+      httpStatus.BAD_GATEWAY,
+      "Failed to upload one or more images. Please try again.",
+    );
+  }
+
+  return uploaded.map((u) => ({ url: u.secure_url, publicId: u.public_id }));
+};
+
+const findOwnedProperty = async (landlordId: string, propertyId: string) => {
+  const property = await prisma.property.findFirst({
+    where: { id: propertyId, landlordId },
+  });
+
+  if (!property) {
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      "Property not found or access denied",
+    );
+  }
+
+  return property;
+};
+
 const createPropertyIntoDB = async (
   landlordId: string,
   payload: CreatePropertyPayload,
+  files: Express.Multer.File[] = [],
 ) => {
   const category = await prisma.category.findUnique({
     where: {
@@ -34,25 +78,47 @@ const createPropertyIntoDB = async (
     throw new AppError(httpStatus.NOT_FOUND, "Category not found");
   }
 
-  const property = await prisma.property.create({
-    data: {
-      ...payload,
-      landlordId,
-    },
-    include: {
-      category: true,
-      landlord: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
+  if (files.length > MAX_IMAGES_PER_PROPERTY) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      `A property can have at most ${MAX_IMAGES_PER_PROPERTY} images`,
+    );
+  }
+
+  const uploadedImages = files.length
+    ? await uploadFilesToCloudinary(files)
+    : [];
+
+  try {
+    return await prisma.property.create({
+      data: {
+        ...payload,
+        landlordId,
+        images: {
+          create: uploadedImages.map((img, index) => ({
+            ...img,
+            order: index,
+            isCover: index === 0,
+          })),
         },
       },
-    },
-  });
-
-  return property;
+      include: {
+        images: { orderBy: imagesOrderBy },
+        category: true,
+        landlord: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    await deleteImages(uploadedImages.map((img) => img.publicId));
+    throw error;
+  }
 };
 
 const getAllPropertiesFromDB = async (
@@ -172,6 +238,11 @@ const getAllPropertiesFromDB = async (
       [orderByField]: sortOrder,
     },
     include: {
+      images: {
+        orderBy: imagesOrderBy,
+        take: 1,
+        select: { id: true, url: true, isCover: true },
+      },
       category: {
         select: {
           id: true,
@@ -214,6 +285,7 @@ const getSinglePropertyFromDB = async (id: string) => {
       id,
     },
     include: {
+      images: { orderBy: imagesOrderBy },
       category: true,
       landlord: {
         select: {
@@ -252,6 +324,7 @@ const getMyPropertiesFromDB = async (landlordId: string) => {
       landlordId,
     },
     include: {
+      images: { orderBy: imagesOrderBy },
       category: true,
       _count: {
         select: {
@@ -305,6 +378,7 @@ const updatePropertyIntoDB = async (
     },
     data: payload,
     include: {
+      images: { orderBy: imagesOrderBy },
       category: true,
       landlord: {
         select: {
@@ -321,19 +395,12 @@ const updatePropertyIntoDB = async (
 };
 
 const deletePropertyFromDB = async (landlordId: string, propertyId: string) => {
-  const property = await prisma.property.findFirst({
-    where: {
-      id: propertyId,
-      landlordId,
-    },
-  });
+  await findOwnedProperty(landlordId, propertyId);
 
-  if (!property) {
-    throw new AppError(
-      httpStatus.NOT_FOUND,
-      "Property not found or access denied",
-    );
-  }
+  const images = await prisma.propertyImage.findMany({
+    where: { propertyId },
+    select: { publicId: true },
+  });
 
   await prisma.property.delete({
     where: {
@@ -341,7 +408,129 @@ const deletePropertyFromDB = async (landlordId: string, propertyId: string) => {
     },
   });
 
+  await deleteImages(images.map((img) => img.publicId));
+
   return null;
+};
+
+const getPropertyImages = (propertyId: string) =>
+  prisma.propertyImage.findMany({
+    where: { propertyId },
+    orderBy: imagesOrderBy,
+  });
+
+const addPropertyImagesIntoDB = async (
+  landlordId: string,
+  propertyId: string,
+  files: Express.Multer.File[],
+) => {
+  if (!files.length) {
+    throw new AppError(httpStatus.BAD_REQUEST, "No images provided");
+  }
+
+  await findOwnedProperty(landlordId, propertyId);
+
+  const existing = await prisma.propertyImage.findMany({
+    where: { propertyId },
+    select: { order: true, isCover: true },
+  });
+
+  if (existing.length + files.length > MAX_IMAGES_PER_PROPERTY) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      `A property can have at most ${MAX_IMAGES_PER_PROPERTY} images. It already has ${existing.length}.`,
+    );
+  }
+
+  const uploadedImages = await uploadFilesToCloudinary(files);
+
+  const startOrder = existing.length
+    ? Math.max(...existing.map((img) => img.order)) + 1
+    : 0;
+  const hasCover = existing.some((img) => img.isCover);
+
+  try {
+    await prisma.propertyImage.createMany({
+      data: uploadedImages.map((img, index) => ({
+        ...img,
+        propertyId,
+        order: startOrder + index,
+        isCover: !hasCover && index === 0,
+      })),
+    });
+  } catch (error) {
+    await deleteImages(uploadedImages.map((img) => img.publicId));
+    throw error;
+  }
+
+  return getPropertyImages(propertyId);
+};
+
+const deletePropertyImageFromDB = async (
+  landlordId: string,
+  propertyId: string,
+  imageId: string,
+) => {
+  await findOwnedProperty(landlordId, propertyId);
+
+  const image = await prisma.propertyImage.findFirst({
+    where: { id: imageId, propertyId },
+  });
+
+  if (!image) {
+    throw new AppError(httpStatus.NOT_FOUND, "Image not found");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.propertyImage.delete({ where: { id: imageId } });
+
+    // If the cover was removed, promote the next image.
+    if (image.isCover) {
+      const next = await tx.propertyImage.findFirst({
+        where: { propertyId },
+        orderBy: { order: "asc" },
+      });
+      if (next) {
+        await tx.propertyImage.update({
+          where: { id: next.id },
+          data: { isCover: true },
+        });
+      }
+    }
+  });
+
+  await deleteImages([image.publicId]);
+
+  return getPropertyImages(propertyId);
+};
+
+const setCoverImageIntoDB = async (
+  landlordId: string,
+  propertyId: string,
+  imageId: string,
+) => {
+  await findOwnedProperty(landlordId, propertyId);
+
+  const image = await prisma.propertyImage.findFirst({
+    where: { id: imageId, propertyId },
+  });
+
+  if (!image) {
+    throw new AppError(httpStatus.NOT_FOUND, "Image not found");
+  }
+
+  await prisma.$transaction([
+    prisma.propertyImage.updateMany({
+      where: { propertyId, isCover: true },
+      data: { isCover: false },
+    }),
+    prisma.propertyImage.update({
+      where: { id: imageId },
+      data: { isCover: true },
+    }),
+  ]);
+
+  return getPropertyImages(propertyId);
 };
 
 export const PropertyService = {
@@ -351,4 +540,7 @@ export const PropertyService = {
   getMyPropertiesFromDB,
   updatePropertyIntoDB,
   deletePropertyFromDB,
+  addPropertyImagesIntoDB,
+  deletePropertyImageFromDB,
+  setCoverImageIntoDB,
 };

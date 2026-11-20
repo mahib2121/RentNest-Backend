@@ -41,6 +41,7 @@ enum RentalRequestStatus {
   APPROVED
   REJECTED
   CANCELLED
+  CONFIRMED
 }
 
 enum PaymentMethod {

@@ -14,4 +14,9 @@ export default {
   stripeKey: process.env.STRIPE_SECRIT_KEY!,
   app_url: process.env.APP_URL,
   stripe_webhook_secret: process.env.WEBHOOK,
+  cloudinary: {
+    cloudName: process.env.cloudName!,
+    apiKey: process.env.cloudApiKey!,
+    apiSecret: process.env.cloudApiSecret!,
+  },
 };

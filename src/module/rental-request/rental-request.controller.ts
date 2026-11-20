@@ -60,4 +60,22 @@ export const RentalRequestController = {
       res.status(403).json({ success: false, message: error.message });
     }
   },
+  getTenantRequests: async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.id as string;
+
+      const result = await RentalRequestService.getTenantRequests(tenantId);
+
+      res.status(200).json({
+        success: true,
+        message: "Rental requests retrieved successfully",
+        data: result,
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+  },
 };

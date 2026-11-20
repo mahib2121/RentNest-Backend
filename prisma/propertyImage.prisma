@@ -1,0 +1,18 @@
+model PropertyImage {
+  id         String   @id @default(uuid())
+
+  propertyId String   @map("property_id")
+
+  url        String
+  publicId   String   @unique @map("public_id")
+
+  isCover    Boolean  @default(false) @map("is_cover")
+  order      Int      @default(0)
+
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("property_images")
+}

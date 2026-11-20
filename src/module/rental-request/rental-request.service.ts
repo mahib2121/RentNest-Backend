@@ -63,4 +63,20 @@ export const RentalRequestService = {
       data: { status: payload.status },
     });
   },
+
+  // TENANT: Get all rental requests for logged-in tenant
+  getTenantRequests: async (tenantId: string) => {
+    return await prisma.rentalRequest.findMany({
+      where: {
+        tenantId,
+      },
+      include: {
+        property: true,
+        payment: true, // <-- ADDED THIS: Now the frontend will receive the payment status!
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+  },
 };
