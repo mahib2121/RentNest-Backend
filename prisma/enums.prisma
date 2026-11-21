@@ -51,3 +51,6 @@ enum PaymentMethod {
 }
 
 
+enum NotificationType {
+  RENTAL_REQUEST_CREATED
+}

@@ -17,7 +17,8 @@ model User {
   // Relations
   properties      Property[]
   rentalRequests  RentalRequest[] 
-  reviews         Review[] 
+  reviews         Review[]
+  notifications   Notification[]
 
   @@map("users")
 }

@@ -1,4 +1,6 @@
+import { NotificationType } from "../../../generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
+import { notificationService } from "../notification/notification.service";
 import {
   ICreateRentalRequest,
   IUpdateRequestStatus,
@@ -7,12 +9,39 @@ import {
 export const RentalRequestService = {
   // TENANT: Create a new request
   createRequest: async (tenantId: string, payload: ICreateRentalRequest) => {
-    return await prisma.rentalRequest.create({
+    const property = await prisma.property.findUnique({
+      where: { id: payload.propertyId },
+      select: { id: true, title: true, landlordId: true },
+    });
+
+    if (!property) {
+      throw new Error("Property not found");
+    }
+
+    const request = await prisma.rentalRequest.create({
       data: {
         ...payload,
         tenantId,
       },
+      include: {
+        tenant: { select: { id: true, name: true } },
+      },
     });
+
+    // Notify the landlord instantly (saved to DB + pushed via Pusher)
+    await notificationService.notify({
+      userId: property.landlordId,
+      type: NotificationType.RENTAL_REQUEST_CREATED,
+      title: "New rental request",
+      message: `${request.tenant.name} requested to rent "${property.title}".`,
+      data: {
+        rentalRequestId: request.id,
+        propertyId: property.id,
+        tenantId,
+      },
+    });
+
+    return request;
   },
 
   // LANDLORD: Get all requests for their properties
