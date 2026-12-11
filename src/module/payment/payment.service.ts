@@ -141,10 +141,14 @@
 // };
 
 import {
+  NotificationType,
   PaymentMethod,
   PaymentProvider,
   PaymentStatus,
+  PropertyStatus,
+  RentalRequestStatus,
 } from "../../../generated/prisma/enums";
+import { notificationService } from "../notification/notification.service";
 
 import config from "../../config";
 import { prisma } from "../../lib/prisma";
@@ -318,30 +322,60 @@ const handleWebhook = async (payload: Buffer, signature: string) => {
         break;
       }
 
-      // 1. Payment → SUCCESS
-      const payment = await prisma.payment.update({
-        where: {
-          transactionId: session.id,
-        },
-        data: {
-          status: PaymentStatus.SUCCESS,
-          paidAt: new Date(),
-        },
+      const existing = await prisma.payment.findUnique({
+        where: { transactionId: session.id },
       });
 
-      // 2. Rental Request → CONFIRMED
-      await prisma.rentalRequest.update({
-        where: {
-          id: rentalRequestId,
-        },
-        data: {
-          status: "CONFIRMED",
-        },
+      // Stripe can deliver the same event more than once; only act the first time.
+      if (!existing || existing.status === PaymentStatus.SUCCESS) {
+        break;
+      }
+
+      // Payment → SUCCESS, Request → CONFIRMED, Property → RENTED, all or nothing.
+      const rental = await prisma.$transaction(async (tx) => {
+        await tx.payment.update({
+          where: { transactionId: session.id },
+          data: {
+            status: PaymentStatus.SUCCESS,
+            paidAt: new Date(),
+          },
+        });
+
+        const rental = await tx.rentalRequest.update({
+          where: { id: rentalRequestId },
+          data: { status: RentalRequestStatus.CONFIRMED },
+          include: {
+            property: { select: { id: true, title: true, landlordId: true } },
+            tenant: { select: { name: true } },
+          },
+        });
+
+        await tx.property.update({
+          where: { id: rental.propertyId },
+          data: { availabilityStatus: PropertyStatus.RENTED },
+        });
+
+        return rental;
       });
 
-      console.log(`Payment ${payment.id} successful.`);
+      await Promise.all([
+        notificationService.notify({
+          userId: rental.tenantId,
+          type: NotificationType.PAYMENT_SUCCESS,
+          title: "Payment successful",
+          message: `Your payment for "${rental.property.title}" was received. Your rental is confirmed.`,
+          data: { rentalRequestId, propertyId: rental.property.id },
+        }),
+        notificationService.notify({
+          userId: rental.property.landlordId,
+          type: NotificationType.PAYMENT_SUCCESS,
+          title: "Rent payment received",
+          message: `${rental.tenant.name} paid for "${rental.property.title}". The property is now marked as rented.`,
+          data: { rentalRequestId, propertyId: rental.property.id },
+        }),
+      ]);
 
-      console.log(`Rental request ${rentalRequestId} confirmed.`);
+      console.log(`Payment ${existing.id} successful, rental ${rentalRequestId} confirmed.`);
 
       break;
     }

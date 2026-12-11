@@ -5,5 +5,5 @@ export interface RegisterUserPayload {
   password: string;
   phone?: string;
   profileImage?: string;
-  role: Role;
+  role?: Role;
 }

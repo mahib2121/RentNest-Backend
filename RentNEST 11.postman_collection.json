@@ -794,6 +794,131 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "My Dashboard (by role)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Any logged-in user. Returns the admin, landlord or tenant dashboard for the caller's role.",
+            "url": {
+              "raw": "https://b7-a4-rent-nest-backend.vercel.app/api/dashboard/me?months=6",
+              "protocol": "https",
+              "host": [
+                "b7-a4-rent-nest-backend",
+                "vercel",
+                "app"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6",
+                  "description": "Trend window in months (1-24, default 6)"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "ADMIN only. Platform-wide user, property, rental request, financial and review metrics.",
+            "url": {
+              "raw": "https://b7-a4-rent-nest-backend.vercel.app/api/dashboard/admin?months=6",
+              "protocol": "https",
+              "host": [
+                "b7-a4-rent-nest-backend",
+                "vercel",
+                "app"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "admin"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6",
+                  "description": "Trend window in months (1-24, default 6)"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Landlord Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "LANDLORD only. Own properties, incoming requests, earnings and reviews.",
+            "url": {
+              "raw": "https://b7-a4-rent-nest-backend.vercel.app/api/dashboard/landlord?months=6",
+              "protocol": "https",
+              "host": [
+                "b7-a4-rent-nest-backend",
+                "vercel",
+                "app"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "landlord"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6",
+                  "description": "Trend window in months (1-24, default 6)"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tenant Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "TENANT only. Own requests, active/upcoming rentals, spending, payments due and pending reviews.",
+            "url": {
+              "raw": "https://b7-a4-rent-nest-backend.vercel.app/api/dashboard/tenant?months=6",
+              "protocol": "https",
+              "host": [
+                "b7-a4-rent-nest-backend",
+                "vercel",
+                "app"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "tenant"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "6",
+                  "description": "Trend window in months (1-24, default 6)"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

@@ -13,6 +13,7 @@ import { paymentRouter } from "./module/payment/payment.rou";
 import { adminRoutes } from "./module/admin/admin.routes";
 import { reviewRoutes } from "./module/review/review.route";
 import { notificationRoutes } from "./module/notification/notification.routes";
+import { dashboardRoutes } from "./module/dashboard/dashboard.routes";
 
 const app: Application = express();
 app.get("/", (req: Request, res: Response) => {
@@ -38,6 +39,7 @@ app.use("/api/payments", paymentRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 app.use(notFound);
 app.use(globalErrorHandler);
 export default app;

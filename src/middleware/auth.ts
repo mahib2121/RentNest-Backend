@@ -46,6 +46,7 @@ export const auth = (...requiredRoles: Role[]) => {
       where: {
         id: decoded.id,
       },
+      omit: { password: true },
     });
 
     if (!user) {
@@ -68,6 +69,8 @@ export const auth = (...requiredRoles: Role[]) => {
       email: user.email,
       role: user.role,
     };
+    // Full profile (without password), so GET /auth/me doesn't query again.
+    res.locals.authUser = user;
 
     next();
   });

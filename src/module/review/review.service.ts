@@ -3,7 +3,11 @@ import HttpStatus from "http-status";
 
 import { prisma } from "../../lib/prisma";
 import ApiError from "../../utils/AppError";
-import { PaymentStatus } from "../../../generated/prisma/enums";
+import {
+  NotificationType,
+  PaymentStatus,
+} from "../../../generated/prisma/enums";
+import { notificationService } from "../notification/notification.service";
 
 import { CreateReviewPayload, UpdateReviewPayload } from "./review.interface";
 
@@ -22,6 +26,7 @@ const createReview = async (user: JwtPayload, payload: CreateReviewPayload) => {
     include: {
       payment: true,
       review: true,
+      property: { select: { title: true, landlordId: true } },
     },
   });
 
@@ -58,6 +63,14 @@ const createReview = async (user: JwtPayload, payload: CreateReviewPayload) => {
       rating,
       comment,
     },
+  });
+
+  await notificationService.notify({
+    userId: rentalRequest.property.landlordId,
+    type: NotificationType.NEW_REVIEW,
+    title: "New review",
+    message: `${user.name} rated "${rentalRequest.property.title}" ${rating}/5.`,
+    data: { reviewId: result.id, propertyId: rentalRequest.propertyId },
   });
 
   return result;

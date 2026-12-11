@@ -18,7 +18,9 @@ const registerUser = catchAsync(
 );
 
 const getMyProfile = catchAsync(async (req: Request, res: Response) => {
-  const profile = await userService.getMyProfileFromDB(req.user!.id);
+  // The auth middleware already loaded this user; reuse it.
+  const profile =
+    res.locals.authUser ?? (await userService.getMyProfileFromDB(req.user!.id));
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,

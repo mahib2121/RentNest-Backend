@@ -1,81 +1,71 @@
 import { Request, Response } from "express";
+import httpStatus from "http-status";
+import { catchAsync } from "../../utils/catchAsync";
 import { RentalRequestService } from "./rental-request.service";
 
+// Errors are passed to the global error handler, which uses the AppError's
+// status code (404, 403, 409...) instead of one fixed code per route.
 export const RentalRequestController = {
-  createRequest: async (req: Request, res: Response) => {
-    try {
-      const tenantId = req.user!.id as string;
-      const result = await RentalRequestService.createRequest(
-        tenantId,
-        req.body,
-      );
+  createRequest: catchAsync(async (req: Request, res: Response) => {
+    const result = await RentalRequestService.createRequest(
+      req.user!.id,
+      req.body,
+    );
 
-      res.status(201).json({
-        success: true,
-        message: "Rental request submitted successfully",
-        data: result,
-      });
-    } catch (error: any) {
-      res.status(400).json({ success: false, message: error.message });
-    }
-  },
+    res.status(httpStatus.CREATED).json({
+      success: true,
+      message: "Rental request submitted successfully",
+      data: result,
+    });
+  }),
 
-  getLandlordRequests: async (req: Request, res: Response) => {
-    try {
-      const landlordId = req.user!.id;
-      const { status } = req.query;
+  getLandlordRequests: catchAsync(async (req: Request, res: Response) => {
+    const result = await RentalRequestService.getLandlordRequests(
+      req.user!.id,
+      req.query.status,
+    );
 
-      const result = await RentalRequestService.getLandlordRequests(
-        landlordId,
-        status,
-      );
+    res.status(httpStatus.OK).json({
+      success: true,
+      message: "Requests retrieved successfully",
+      data: result,
+    });
+  }),
 
-      res.status(200).json({
-        success: true,
-        message: "Requests retrieved successfully",
-        data: result,
-      });
-    } catch (error: any) {
-      res.status(400).json({ success: false, message: error.message });
-    }
-  },
+  updateRequestStatus: catchAsync(async (req: Request, res: Response) => {
+    const result = await RentalRequestService.updateRequestStatus(
+      req.user!.id,
+      req.params.id as string,
+      req.body,
+    );
 
-  updateRequestStatus: async (req: Request, res: Response) => {
-    try {
-      const landlordId = req.user!.id;
-      const { id } = req.params;
+    res.status(httpStatus.OK).json({
+      success: true,
+      message: `Request status updated to ${result.status}`,
+      data: result,
+    });
+  }),
 
-      const result = await RentalRequestService.updateRequestStatus(
-        landlordId,
-        id as string,
-        req.body,
-      );
+  cancelRequest: catchAsync(async (req: Request, res: Response) => {
+    const result = await RentalRequestService.cancelRequest(
+      req.user!.id,
+      req.params.id as string,
+    );
 
-      res.status(200).json({
-        success: true,
-        message: `Request status updated to ${result.status}`,
-        data: result,
-      });
-    } catch (error: any) {
-      res.status(403).json({ success: false, message: error.message });
-    }
-  },
-  getTenantRequests: async (req: Request, res: Response) => {
-    try {
-      const tenantId = req.user!.id as string;
+    res.status(httpStatus.OK).json({
+      success: true,
+      message: "Rental request cancelled",
+      data: result,
+    });
+  }),
 
-      const result = await RentalRequestService.getTenantRequests(tenantId);
+  getTenantRequests: catchAsync(async (req: Request, res: Response) => {
+    const result = await RentalRequestService.getTenantRequests(req.user!.id);
 
-      res.status(200).json({
-        success: true,
-        message: "Rental requests retrieved successfully",
-        data: result,
-      });
-    } catch (error: any) {
-      res.status(400).json({
-        success: false,
-        message: error.message,
-      });
-    }
-  },
+    res.status(httpStatus.OK).json({
+      success: true,
+      message: "Rental requests retrieved successfully",
+      data: result,
+    });
+  }),
 };

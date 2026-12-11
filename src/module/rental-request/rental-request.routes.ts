@@ -13,6 +13,13 @@ router.get(
   auth(Role.TENANT),
   RentalRequestController.getTenantRequests,
 );
+
+// Tenant cancels their own request (must be before "/:id")
+router.patch(
+  "/:id/cancel",
+  auth(Role.TENANT),
+  RentalRequestController.cancelRequest,
+);
 /**
  * Landlord
  */
